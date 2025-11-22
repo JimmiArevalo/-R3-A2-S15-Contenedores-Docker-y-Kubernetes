@@ -1,0 +1,82 @@
+# --- 1. Base de Datos: Redis Deployment (1 Réplica) ---
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis-deployment
+  labels:
+    app: redis
+spec:
+  replicas: 1 
+  selector:
+    matchLabels:
+      app: redis
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      containers:
+      - name: redis
+        image: redis:latest
+        ports:
+        - containerPort: 6379
+---
+
+# --- 2. Base de Datos: Redis Service (ClusterIP para acceso interno) ---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis # Nombre interno del servicio que Flask usará como host
+spec:
+  selector:
+    app: redis
+  ports:
+    - protocol: TCP
+      port: 6379 
+      targetPort: 6379
+  type: ClusterIP # Solo accesible internamente por la aplicación web
+---
+
+# --- 3. Aplicación Web: Flask Deployment (2 Réplicas) ---
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-deployment
+  labels:
+    app: web
+spec:
+  replicas: 2 # Requisito: Mínimo 2 réplicas para escalabilidad
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+      - name: web
+        image: simple-flask-app:v2.0 # La imagen construida localmente
+        ports:
+        - containerPort: 5000
+        # CORRECCIÓN CLAVE: Fuerza a K8s a usar la imagen local de Docker Desktop
+        imagePullPolicy: Never 
+---
+
+# --- 4. Aplicación Web: Flask Service (NodePort para acceso externo) ---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-service
+spec:
+  selector:
+    app: web
+  ports:
+    - protocol: TCP
+      port: 80 # Puerto interno del Service (cluster)
+      targetPort: 5000 # Puerto del Contenedor
+  type: NodePort # Expone el servicio a través de un puerto de la máquina anfitriona (NodePort)
